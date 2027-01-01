@@ -42,7 +42,6 @@ function Install-Pwsh {
         }
 
         $null = New-Item -Path "C:\Program Files\PowerShell\7" -ItemType Directory -Force
-        Push-Location -Path "C:\Program Files\PowerShell\7"
         Get-Childitem -Recurse | Remove-Item -Force
         $ProgressPreference = "SilentlyContinue"
         $latestJson = Invoke-RestMethod -Uri "https://api.github.com/repos/PowerShell/PowerShell/releases/latest"
@@ -54,7 +53,6 @@ function Install-Pwsh {
         Expand-Archive -Path "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip" -DestinationPath "C:\Program Files\PowerShell\7" -Force
         Remove-Item -Path "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip" -Force
         Write-Host -Object "Installed successfully."
-        Pop-Location
     }
     finally {
         [System.Console]::TreatControlCAsInput = $false
@@ -86,12 +84,11 @@ function Update-Pwsh {
             Write-Host -Object "Path set successfully."
         }
 
-        Push-Location -Path "C:\Program Files\PowerShell\7"
         $ProgressPreference = "SilentlyContinue"
         $latestJson = Invoke-RestMethod -Uri "https://api.github.com/repos/PowerShell/PowerShell/releases/latest"
         $ProgressPreference = "Continue"
         if ($latestJson.tag_name.TrimStart("v") -eq (pwsh -NoProfile -Command "`$PSVersionTable.PSVersion.ToString()")) {
-            Write-Host -Message "Nothing changed; pwsh is up to date ($($latestJson.tag_name))."
+            Write-Host -Object "Nothing changed; pwsh is up to date ($($latestJson.tag_name))."
             return
         }
         if (-not $removeProfile -and (Test-Path 'C:\Program Files\PowerShell\7\profile.ps1')) {
@@ -127,7 +124,6 @@ function Update-Pwsh {
             Set-Content -Path "C:\Program Files\PowerShell\7\powershell.config.json" -Value $configJson -Force
         }
         Write-Host -Object "Updated successfully."
-        Pop-Location
     }
     finally {
         [System.Console]::TreatControlCAsInput = $false
@@ -166,7 +162,7 @@ function Uninstall-Pwsh {
         if (-not $keepConfigJson) {
             Remove-Item -Path "C:\Program Files\PowerShell\7\powershell.config.json" -Force -ErrorAction SilentlyContinue
         }
-        Get-ChildItem -Recurse | Where-Object { $_.FullName -notmatch "C:\\Program Files\\PowerShell\\7\\(profile.ps1|powershell.config.json)" } | Remove-Item -Force
+        Get-ChildItem "C:\Program Files\PowerShell\7" -Recurse | Where-Object { $_.FullName -notmatch "C:\\Program Files\\PowerShell\\7\\(profile.ps1|powershell.config.json)" } | Remove-Item -Recurse -Force
         Remove-PathVariable -Path "C:\Program Files\PowerShell\7" -Target Machine -ErrorAction SilentlyContinue
         Write-Host -Object "Uninstalled successfully."
     }
