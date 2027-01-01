@@ -4,7 +4,12 @@
 }
 
 # Register Add-PathVariable, Remove-PathVariable and Format-PathVariable
-Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Msgames79/powershell-scripts/refs/heads/main/patheditor.ps1" | Invoke-Expression
+if (Test-Path "${PSScriptRoot}\patheditor.ps1") {
+    . "${PSScriptRoot}\patheditor.ps1"
+}
+else {
+    Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Msgames79/powershell-scripts/refs/heads/main/patheditor.ps1" | Invoke-Expression
+}
 
 function Stop-AllPwsh {
     if (-not ([Security.Principal.WindowsPrincipal]([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -30,7 +35,7 @@ function Install-Pwsh {
             return
         }
 
-        if (($ENV:PATH -split ";") -contains "C:\Program Files\PowerShell\7") {
+        if (($ENV:PATH -split ";") -notcontains "C:\Program Files\PowerShell\7") {
             Write-Host -Object "Setting up Path..."
             Add-PathVariable -Path "C:\Program Files\PowerShell\7" -Target Machine
             Write-Host -Object "Path set successfully."
@@ -42,19 +47,18 @@ function Install-Pwsh {
         }
 
         $null = New-Item -Path "C:\Program Files\PowerShell\7" -ItemType Directory -Force
-        Get-Childitem -Recurse | Remove-Item -Force
+        Get-Childitem -Path "C:\Program Files\PowerShell\7\*" -Recurse | Remove-Item -Recurse -Force
         $ProgressPreference = "SilentlyContinue"
         $latestJson = Invoke-RestMethod -Uri "https://api.github.com/repos/PowerShell/PowerShell/releases/latest"
-        $ProgressPreference = "Continue"
         Write-Host -Object "Downloading pwsh_$($latestJson.tag_name.TrimStart("v")).zip ($($latestJson.tag_name))"
-        $ProgressPreference = "SilentlyContinue"
         Invoke-RestMethod -Uri "https://github.com/PowerShell/PowerShell/releases/latest/download/PowerShell-$($latestJson.tag_name.TrimStart("v"))-win-x64.zip" -OutFile "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip"
-        $ProgressPreference = "Continue"
         Expand-Archive -Path "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip" -DestinationPath "C:\Program Files\PowerShell\7" -Force
         Remove-Item -Path "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip" -Force
+        Get-ChildItem -Path "C:\Program Files\PowerShell\7" -Recurse | Unblock-File
         Write-Host -Object "Installed successfully."
     }
     finally {
+        $ProgressPreference = "Continue"
         [System.Console]::TreatControlCAsInput = $false
     }
 }
@@ -74,11 +78,11 @@ function Update-Pwsh {
             return
         }
 
-        if (-not (Test-Path 'C:\Program Files\PowerShell\7\pwsh.exe')) {
+        if (-not (Test-Path 'C:\Program Files\PowerShell\7\pwsh.exe') -or -not (Get-Command -Name "pwsh" -ErrorAction SilentlyContinue)) {
             Write-Error -Message "pwsh is not installed. Run Install-Pwsh first."
         }
 
-        if (($ENV:PATH -split ";") -contains "C:\Program Files\PowerShell\7") {
+        if (($ENV:PATH -split ";") -notcontains "C:\Program Files\PowerShell\7") {
             Write-Host -Object "Setting up Path..."
             Add-PathVariable -Path "C:\Program Files\PowerShell\7" -Target Machine
             Write-Host -Object "Path set successfully."
@@ -86,7 +90,6 @@ function Update-Pwsh {
 
         $ProgressPreference = "SilentlyContinue"
         $latestJson = Invoke-RestMethod -Uri "https://api.github.com/repos/PowerShell/PowerShell/releases/latest"
-        $ProgressPreference = "Continue"
         if ($latestJson.tag_name.TrimStart("v") -eq (pwsh -NoProfile -Command "`$PSVersionTable.PSVersion.ToString()")) {
             Write-Host -Object "Nothing changed; pwsh is up to date ($($latestJson.tag_name))."
             return
@@ -104,14 +107,18 @@ function Update-Pwsh {
             $configJson = ""
         }
         while (Get-Process -Name "pwsh" -ErrorAction SilentlyContinue) {
-            Write-Host -Object "Stopping all pwsh processes..."
-            Stop-AllPwsh
+            Write-Host "$(@(Get-Process -Name "pwsh" -ErrorAction SilentlyContinue).Length) pwshs are still running"
             Start-Sleep -Seconds 1
         }
-        Get-Childitem -Recurse | Remove-Item -Force
+        if ($removeProfile) {
+            Remove-Item -Path "C:\Program Files\PowerShell\7\profile.ps1" -Force -ErrorAction SilentlyContinue
+        }
+        if ($removeConfigJson) {
+            Remove-Item -Path "C:\Program Files\PowerShell\7\powershell.config.json" -Force -ErrorAction SilentlyContinue
+        }
+        Get-ChildItem "C:\Program Files\PowerShell\7" -Recurse | Where-Object { $_.FullName -notmatch "C:\\Program Files\\PowerShell\\7\\(profile.ps1|powershell.config.json)" } | Remove-Item -Recurse -Force
         $ProgressPreference = "SilentlyContinue"
-        $latestJson = Invoke-RestMethod -Uri "https://github.com/PowerShell/PowerShell/releases/latest/download/PowerShell-$($latestJson.tag_name.TrimStart("v"))-win-x64.zip" -OutFile "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip"
-        $ProgressPreference = "Continue"
+        Invoke-RestMethod -Uri "https://github.com/PowerShell/PowerShell/releases/latest/download/PowerShell-$($latestJson.tag_name.TrimStart("v"))-win-x64.zip" -OutFile "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip"
         Expand-Archive -Path "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip" -DestinationPath "C:\Program Files\PowerShell\7" -Force
         Remove-Item -Path "C:\Program Files\PowerShell\7\pwsh_$($latestJson.tag_name.TrimStart("v")).zip" -Force
         if ($profiletext) {
@@ -123,9 +130,11 @@ function Update-Pwsh {
         if ($configJson) {
             Set-Content -Path "C:\Program Files\PowerShell\7\powershell.config.json" -Value $configJson -Force
         }
+        Get-ChildItem -Path "C:\Program Files\PowerShell\7" -Recurse | Unblock-File
         Write-Host -Object "Updated successfully."
     }
     finally {
+        $ProgressPreference = "Continue"
         [System.Console]::TreatControlCAsInput = $false
     }
 }
@@ -152,8 +161,7 @@ function Uninstall-Pwsh {
         }
 
         while (Get-Process -Name "pwsh" -ErrorAction SilentlyContinue) {
-            Write-Host -Object "Stopping all pwsh processes..."
-            Stop-AllPwsh
+            Write-Host "$(@(Get-Process -Name "pwsh" -ErrorAction SilentlyContinue).Length) pwshs are still running"
             Start-Sleep -Seconds 1
         }
         if (-not $keepProfile) {
@@ -163,7 +171,7 @@ function Uninstall-Pwsh {
             Remove-Item -Path "C:\Program Files\PowerShell\7\powershell.config.json" -Force -ErrorAction SilentlyContinue
         }
         Get-ChildItem "C:\Program Files\PowerShell\7" -Recurse | Where-Object { $_.FullName -notmatch "C:\\Program Files\\PowerShell\\7\\(profile.ps1|powershell.config.json)" } | Remove-Item -Recurse -Force
-        Remove-PathVariable -Path "C:\Program Files\PowerShell\7" -Target Machine -ErrorAction SilentlyContinue
+        Remove-PathVariable -Path "C:\Program Files\PowerShell\7" -Target Machine
         Write-Host -Object "Uninstalled successfully."
     }
     finally {

@@ -24,13 +24,14 @@ function Add-PathVariable {
             if ($selectedPath -ne "") {
                 if ((Split-Path -Path $selectedPath -IsAbsolute) -and (Test-Path -Path $selectedPath -IsValid)) {
                     $ValidPathList += $selectedPath
-                    $ENV:PATH = $ENV:PATH.TrimEnd(';') + ";${selectedPath}"
+                    Write-Host -Object "Path to add: ${selectedPath}"
                 }
             }
         }
     }
     end {
         [System.Environment]::SetEnvironmentVariable("PATH", (([string[]]@([System.Environment]::GetEnvironmentVariable("PATH", $Target) -split ';' | Where-Object {$_.Length -gt 0}) + $ValidPathList | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'), $Target)
+        [System.Environment]::SetEnvironmentVariable("PATH", (([string[]]@([System.Environment]::GetEnvironmentVariable("PATH", [System.EnvironmentVariableTarget]::Process) -split ';' | Where-Object {$_.Length -gt 0}) + $ValidPathList | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'), [System.EnvironmentVariableTarget]::Process)
     }
 }
 function Remove-PathVariable {
@@ -56,13 +57,14 @@ function Remove-PathVariable {
             if ($selectedPath -ne "") {
                 if ((Split-Path -Path $selectedPath -IsAbsolute) -and (Test-Path -Path $selectedPath -IsValid)) {
                     $ValidPathList += $selectedPath
-                    $ENV:PATH = (($ENV:PATH -split ";") | Where-Object {$_ -ne $selectedPath}) -join ";"
+                    Write-Host -Object "Path to remove: ${selectedPath}"
                 }
             }
         }
     }
     end {
         [System.Environment]::SetEnvironmentVariable("PATH", (([string[]]@([System.Environment]::GetEnvironmentVariable("PATH", $Target) -split ';' | Where-Object {$_.Length -gt 0}) | Where-Object {$_ -notcontains $ValidPathList} | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'), $Target)
+        [System.Environment]::SetEnvironmentVariable("PATH", (([string[]]@([System.Environment]::GetEnvironmentVariable("PATH", [System.EnvironmentVariableTarget]::Process) -split ';' | Where-Object {$_.Length -gt 0}) | Where-Object {$_ -notcontains $ValidPathList} | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'), [System.EnvironmentVariableTarget]::Process)
     }
 }
 
